@@ -140,7 +140,7 @@ func TestTemplateEngineStreamDecodeError(t *testing.T) {
 	c := fakeclient.NewClientBuilder().WithScheme(scheme.Scheme).
 		WithObjects(GetMockClusterImageSet("release", "image")).Build()
 	objects, err := NewTemplateEngine().renderManifestFromTemplate(context.Background(), c, zap.New(core),
-		cluster, nil, "templates", "resources.yaml",
+		renderScope{cluster: cluster}, "templates", "resources.yaml",
 		"apiVersion: v1\nkind: ConfigMap\nmetadata: {name: valid}\n---\nscalar\n")
 	var decodeErr *yaml.TypeError
 	g.Expect(errors.As(err, &decodeErr)).To(BeTrue(), "the error should wrap the decoder diagnostic")
@@ -177,7 +177,7 @@ func TestTemplateEngineSetObjectError(t *testing.T) {
 			c := fakeclient.NewClientBuilder().WithScheme(scheme.Scheme).
 				WithObjects(GetMockClusterImageSet("release", "image")).Build()
 			objects, err := NewTemplateEngine().renderManifestFromTemplate(context.Background(), c, zap.New(core),
-				cluster, nil, "templates", "resources.yaml", tt.prefix+tt.document)
+				renderScope{cluster: cluster}, "templates", "resources.yaml", tt.prefix+tt.document)
 			cause := errors.Unwrap(err)
 			g.Expect(cause).NotTo(BeNil(), "the conversion error should be preserved")
 			g.Expect(err).To(MatchError(fmt.Sprintf("failed to parse rendered template resources.yaml, document %d: %s", tt.index, cause)),
@@ -289,7 +289,7 @@ func TestTemplateEngineStreamActionsAndMetadata(t *testing.T) {
 				}
 				c := fakeclient.NewClientBuilder().WithScheme(scheme.Scheme).
 					WithObjects(GetMockClusterImageSet("release", "image")).Build()
-				objects, err := NewTemplateEngine().renderManifestFromTemplate(ctx, c, zap.NewNop(), cluster, node, "templates", "resources", `{{ range .Spec.AdditionalNTPSources }}
+				objects, err := NewTemplateEngine().renderManifestFromTemplate(ctx, c, zap.NewNop(), renderScope{cluster: cluster, node: node}, "templates", "resources", `{{ range .Spec.AdditionalNTPSources }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -354,7 +354,7 @@ func TestTemplateEngineDefaultTemplateCompatibility(t *testing.T) {
 			for key, source := range scope.templates {
 				t.Run(flow.name+"/"+scope.name+"/"+key, func(t *testing.T) {
 					g := NewWithT(t)
-					data, err := buildClusterData(context.Background(), c, cluster, scope.node)
+					data, err := buildClusterData(context.Background(), c, renderScope{cluster: cluster, node: scope.node})
 					g.Expect(err).NotTo(HaveOccurred(), "build cluster data for %s/%s/%s", flow.name, scope.name, key)
 					parsed, err := ParseTemplate(key, source)
 					g.Expect(err).NotTo(HaveOccurred(), "parse built-in template %s/%s/%s", flow.name, scope.name, key)
