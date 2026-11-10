@@ -78,12 +78,18 @@ var _ = Describe("ClusterInstance CRD schema", func() {
 		}
 	})
 
+	It("keys spec.groups by name so duplicates are rejected and order is not significant", func() {
+		for _, crdPath := range crdPaths {
+			groups := loadSpecProperties(crdPath)["groups"].(map[string]interface{})
+			Expect(groups).To(HaveKeyWithValue("x-kubernetes-list-type", "map"))
+			Expect(groups["x-kubernetes-list-map-keys"]).To(ConsistOf("name"))
+		}
+	})
+
 	It("does not default any inheritable node field in the CRD", func() {
 		// Inheritable fields are the ones shared by nodes[] and groups[].nodeSpec.
-		// They are resolved post-merge by ApplyNodeSpecDefaults so an explicit value
-		// at a more specific scope stays distinguishable from an omitted one. A CRD
-		// default anywhere in one of these fields would be persisted by the API
-		// server and break that, so walk each field's whole schema.
+		// A CRD default on any of them would shadow a group value, so walk each
+		// field's whole schema.
 		var expectNoDefault func(schema interface{}, path string)
 		expectNoDefault = func(schema interface{}, path string) {
 			properties, ok := schema.(map[string]interface{})

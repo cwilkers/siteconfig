@@ -45,11 +45,13 @@ type TemplateEngine struct{}
 // is always set; exactly one of node or group may also be set. When node is
 // set it holds the node's merged (effective) NodeSpec, so group-inherited
 // values are already applied. When group is set the scope is the group itself
-// and templates render once per group.
+// and templates render once per group. State carries values derived once per
+// reconciliation pass; when nil, they are computed on demand.
 type renderScope struct {
 	cluster *v1alpha1.ClusterInstance
 	node    *v1alpha1.NodeSpec
 	group   *v1alpha1.NodeGroupSpec
+	state   *renderState
 }
 
 func NewTemplateEngine() *TemplateEngine {
@@ -72,11 +74,17 @@ func (te *TemplateEngine) ProcessTemplates(
 
 	log = log.Named("ProcessTemplates")
 
+	// Derive the values shared by every rendered template once.
+	state := newRenderState(&clusterInstance)
+
 	var renderedObjects RenderedObjectCollection
 	log.Info("Started processing cluster-level install templates")
 
 	// Render cluster-level install templates
-	clusterObjects, err := te.renderTemplates(ctx, c, log, renderScope{cluster: &clusterInstance})
+	clusterObjects, err := te.renderTemplates(ctx, c, log, renderScope{
+		cluster: &clusterInstance,
+		state:   state,
+	})
 	if err != nil {
 		log.Error("Encountered error while processing cluster-level install templates", zap.Error(err))
 		return renderedObjects, err
@@ -97,6 +105,7 @@ func (te *TemplateEngine) ProcessTemplates(
 		groupObjects, err := te.renderTemplates(ctx, c, log, renderScope{
 			cluster: &clusterInstance,
 			group:   &groupCopy,
+			state:   state,
 		})
 		if err != nil {
 			log.Sugar().Errorf(
@@ -116,18 +125,15 @@ func (te *TemplateEngine) ProcessTemplates(
 	// effective spec: group-inherited values merged in and rendering defaults
 	// applied.
 	numNodes := len(clusterInstance.Spec.Nodes)
-	for nodeId, node := range clusterInstance.Spec.Nodes {
+	for nodeId := range clusterInstance.Spec.Nodes {
 		log.Sugar().Infof("Started processing node-level install templates [node: %d of %d]", nodeId+1, numNodes)
-		var groupSpec *v1alpha1.GroupNodeSpec
-		if group, ok := clusterInstance.Spec.GetGroup(node.Group); ok {
-			groupSpec = &group.NodeSpec
-		}
-		nodeCopy := v1alpha1.EffectiveNodeSpec(groupSpec, node)
+		nodeCopy := state.effectiveNodes[nodeId]
 
 		// Render node-level templates
 		nodeObjects, err := te.renderTemplates(ctx, c, log, renderScope{
 			cluster: &clusterInstance,
 			node:    &nodeCopy,
+			state:   state,
 		})
 		if err != nil {
 			log.Sugar().Errorf(
@@ -165,7 +171,7 @@ func (te *TemplateEngine) renderTemplates(
 		templateRefs = scope.node.TemplateRefs
 	case scope.group != nil:
 		// use group-level values
-		templateRefs = scope.group.GroupTemplateRefs
+		templateRefs = scope.group.TemplateRefs
 	default:
 		// use cluster-level values
 		templateRefs = scope.cluster.Spec.TemplateRefs
@@ -207,9 +213,9 @@ func (te *TemplateEngine) renderTemplates(
 
 func appendAnnotationsAndLabels(
 	scope renderScope,
-	manifest map[string]interface{},
+	manifest map[string]any,
 	kind string,
-) map[string]interface{} {
+) map[string]any {
 	switch {
 	case scope.node != nil:
 		// Append node-level user provided extra annotations if exist
@@ -222,22 +228,18 @@ func appendAnnotationsAndLabels(
 			manifest = appendManifestLabels(extraManifestLabels, manifest)
 		}
 	case scope.group != nil:
-		// Append group-level user provided extra annotations if exist. The
-		// group is applied before the cluster so that, on a key collision,
-		// the group value wins; values already in the template are never
-		// overwritten.
+		// The group map replaces the cluster-level map for a Kind it defines;
+		// the cluster map is a fallback for other Kinds. Template values are
+		// never overwritten.
 		if extraManifestAnnotations, ok := scope.group.ExtraAnnotations[kind]; ok {
 			manifest = appendManifestAnnotations(extraManifestAnnotations, manifest)
-		}
-		if extraManifestAnnotations, ok := scope.cluster.Spec.ExtraAnnotationSearch(kind); ok {
+		} else if extraManifestAnnotations, ok := scope.cluster.Spec.ExtraAnnotationSearch(kind); ok {
 			manifest = appendManifestAnnotations(extraManifestAnnotations, manifest)
 		}
 
-		// Append group-level user provided extra labels if exist
 		if extraManifestLabels, ok := scope.group.ExtraLabels[kind]; ok {
 			manifest = appendManifestLabels(extraManifestLabels, manifest)
-		}
-		if extraManifestLabels, ok := scope.cluster.Spec.ExtraLabelSearch(kind); ok {
+		} else if extraManifestLabels, ok := scope.cluster.Spec.ExtraLabelSearch(kind); ok {
 			manifest = appendManifestLabels(extraManifestLabels, manifest)
 		}
 	default:

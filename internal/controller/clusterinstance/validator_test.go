@@ -316,7 +316,7 @@ var _ = Describe("Validate", func() {
 		clusterInstance.Spec.Groups = []v1alpha1.NodeGroupSpec{
 			{
 				Name: "masters",
-				GroupTemplateRefs: []v1alpha1.TemplateRef{
+				TemplateRefs: []v1alpha1.TemplateRef{
 					{Name: doesNotExist, Namespace: testParams.ClusterNamespace}},
 			},
 		}

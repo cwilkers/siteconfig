@@ -298,12 +298,6 @@ metadata:
             "clusterType": "HighlyAvailable",
             "groups": [
               {
-                "groupTemplateRefs": [
-                  {
-                    "name": "ai-group-templates-v1",
-                    "namespace": "siteconfig-operator"
-                  }
-                ],
                 "name": "workers",
                 "nodeSpec": {
                   "bootMode": "UEFISecureBoot",
@@ -317,15 +311,15 @@ metadata:
                       "namespace": "siteconfig-operator"
                     }
                   ]
-                }
-              },
-              {
-                "groupTemplateRefs": [
+                },
+                "templateRefs": [
                   {
                     "name": "ai-group-templates-v1",
                     "namespace": "siteconfig-operator"
                   }
-                ],
+                ]
+              },
+              {
                 "name": "storage",
                 "nodeSpec": {
                   "bootMode": "UEFISecureBoot",
@@ -342,7 +336,13 @@ metadata:
                       "namespace": "siteconfig-operator"
                     }
                   ]
-                }
+                },
+                "templateRefs": [
+                  {
+                    "name": "ai-group-templates-v1",
+                    "namespace": "siteconfig-operator"
+                  }
+                ]
               }
             ],
             "ingressVIPs": [
@@ -977,12 +977,6 @@ metadata:
             "clusterType": "HostedControlPlane",
             "groups": [
               {
-                "groupTemplateRefs": [
-                  {
-                    "name": "hcp-group-templates-v1",
-                    "namespace": "siteconfig-operator"
-                  }
-                ],
                 "machineConfigRefs": [
                   "worker-machine-config"
                 ],
@@ -997,17 +991,17 @@ metadata:
                   ]
                 },
                 "paused": false,
-                "tuningConfigRefs": [
-                  "worker-tuning-config"
-                ]
-              },
-              {
-                "groupTemplateRefs": [
+                "templateRefs": [
                   {
                     "name": "hcp-group-templates-v1",
                     "namespace": "siteconfig-operator"
                   }
                 ],
+                "tuningConfigRefs": [
+                  "worker-tuning-config"
+                ]
+              },
+              {
                 "machineConfigRefs": [
                   "storage-machine-config"
                 ],
@@ -1023,7 +1017,13 @@ metadata:
                       "namespace": "siteconfig-operator"
                     }
                   ]
-                }
+                },
+                "templateRefs": [
+                  {
+                    "name": "hcp-group-templates-v1",
+                    "namespace": "siteconfig-operator"
+                  }
+                ]
               }
             ],
             "networkType": "OVNKubernetes",

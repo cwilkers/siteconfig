@@ -38,6 +38,10 @@ const (
 	cpuPartitioningKey = "cpuPartitioningMode"
 	AnnotationsKey     = "annotations"
 	LabelsKey          = "labels"
+
+	roleMaster  = "master"
+	roleWorker  = "worker"
+	roleArbiter = "arbiter"
 )
 
 type SpecialVars struct {
@@ -47,6 +51,15 @@ type SpecialVars struct {
 	// GroupName is the name of the group being rendered (group scope) or the
 	// group a node belongs to (node scope); empty otherwise.
 	GroupName string
+	// GroupCPUArchitecture is the architecture from the group's nodeSpec,
+	// used by resources shared by all member nodes such as the group InfraEnv.
+	// Populated only when rendering a group's templates.
+	GroupCPUArchitecture string
+	// GroupNamespace is the namespace shared by the group's member nodes when
+	// they use hostRef, such as for the group InfraEnv. It is empty when no
+	// member uses hostRef, in which case shared resources use the cluster
+	// namespace. Populated only when rendering a group's templates.
+	GroupNamespace string
 	// NodeCount, GroupPaused, MachineConfigRefs and TuningConfigRefs are
 	// populated only when rendering a group's templates.
 	NodeCount                           int
@@ -136,6 +149,67 @@ func getInstallConfigOverrides(clusterInstance *v1alpha1.ClusterInstance) (strin
 	}
 }
 
+// renderState holds values derived from a ClusterInstance that are identical
+// for every template rendered during a single reconciliation pass.
+type renderState struct {
+	// groupIndex maps group names to their definitions.
+	groupIndex map[string]*v1alpha1.NodeGroupSpec
+	// effectiveNodes holds the merged and defaulted NodeSpec for each entry in
+	// Spec.Nodes, aligned by index.
+	effectiveNodes []v1alpha1.NodeSpec
+	// groupNodeCounts holds the number of member nodes per group name.
+	groupNodeCounts map[string]int
+	// controlPlaneAgents, workerAgents and arbiterAgents hold the number of
+	// nodes per effective role.
+	controlPlaneAgents int
+	workerAgents       int
+	arbiterAgents      int
+}
+
+// newRenderState derives the render state for a ClusterInstance in one pass
+// over its groups and nodes.
+func newRenderState(clusterInstance *v1alpha1.ClusterInstance) *renderState {
+	state := &renderState{
+		groupIndex:      make(map[string]*v1alpha1.NodeGroupSpec, len(clusterInstance.Spec.Groups)),
+		effectiveNodes:  make([]v1alpha1.NodeSpec, len(clusterInstance.Spec.Nodes)),
+		groupNodeCounts: make(map[string]int, len(clusterInstance.Spec.Groups)),
+	}
+
+	for i := range clusterInstance.Spec.Groups {
+		group := &clusterInstance.Spec.Groups[i]
+		// GetGroup resolves duplicate names to the first entry; validation
+		// rejects duplicates, so index them the same way.
+		if _, exists := state.groupIndex[group.Name]; !exists {
+			state.groupIndex[group.Name] = group
+		}
+	}
+
+	for i, node := range clusterInstance.Spec.Nodes {
+		var groupSpec *v1alpha1.GroupNodeSpec
+		if group, ok := state.groupIndex[node.Group]; ok {
+			groupSpec = &group.NodeSpec
+		}
+
+		effective := v1alpha1.EffectiveNodeSpec(groupSpec, node)
+		state.effectiveNodes[i] = effective
+
+		if node.Group != "" {
+			state.groupNodeCounts[node.Group]++
+		}
+
+		switch effective.Role {
+		case roleMaster:
+			state.controlPlaneAgents++
+		case roleWorker:
+			state.workerAgents++
+		case roleArbiter:
+			state.arbiterAgents++
+		}
+	}
+
+	return state
+}
+
 // buildClusterData returns a Cluster object that is consumed for rendering templates
 func buildClusterData(
 	ctx context.Context,
@@ -144,6 +218,12 @@ func buildClusterData(
 ) (data *ClusterData, err error) {
 	clusterInstance := scope.cluster
 
+	// Reuse the state computed once per reconciliation pass when available.
+	state := scope.state
+	if state == nil {
+		state = newRenderState(clusterInstance)
+	}
+
 	// Prepare specialVars
 	var currentNode v1alpha1.NodeSpec
 	if scope.node != nil {
@@ -151,16 +231,22 @@ func buildClusterData(
 	}
 
 	// Prepare group-scope specialVars
-	var groupName string
+	var groupName, groupCPUArchitecture, groupNamespace string
 	nodeCount := 0
 	groupPaused := false
 	var machineConfigRefs, tuningConfigRefs []string
 	if scope.group != nil {
 		groupName = scope.group.Name
-		nodeCount = scope.group.NodeCount(clusterInstance.Spec.Nodes)
+		if count, ok := state.groupNodeCounts[groupName]; ok {
+			nodeCount = count
+		} else {
+			nodeCount = scope.group.NodeCount(clusterInstance.Spec.Nodes)
+		}
 		groupPaused = scope.group.Paused
 		machineConfigRefs = scope.group.MachineConfigRefs
 		tuningConfigRefs = scope.group.TuningConfigRefs
+		groupCPUArchitecture = string(scope.group.NodeSpec.CPUArchitecture)
+		groupNamespace = groupNamespaceFor(groupName, clusterInstance.Spec.Nodes)
 	} else if scope.node != nil {
 		groupName = scope.node.Group
 	}
@@ -170,26 +256,11 @@ func buildClusterData(
 		installConfigOverrides = ""
 	}
 
-	// Determine the number of control-plane, worker, and arbiter agents,
-	// counting each node by its effective (group-merged and defaulted) role
-	controlPlaneAgents := 0
-	workerAgents := 0
-	arbiterAgents := 0
-	for _, node := range clusterInstance.Spec.Nodes {
-		var groupSpec *v1alpha1.GroupNodeSpec
-		if group, ok := clusterInstance.Spec.GetGroup(node.Group); ok {
-			groupSpec = &group.NodeSpec
-		}
-		role := v1alpha1.EffectiveNodeSpec(groupSpec, node).Role
-		switch role {
-		case "master":
-			controlPlaneAgents++
-		case "worker":
-			workerAgents++
-		case "arbiter":
-			arbiterAgents++
-		}
-	}
+	// The number of control-plane, worker, and arbiter agents is counted per
+	// effective (group-merged and defaulted) role in newRenderState.
+	controlPlaneAgents := state.controlPlaneAgents
+	workerAgents := state.workerAgents
+	arbiterAgents := state.arbiterAgents
 
 	if clusterInstance.Spec.ClusterType == v1alpha1.ClusterTypeSNO {
 		// Set the number of workers to 0 for SNO (Single Node OpenShift) clusters.
@@ -218,6 +289,8 @@ func buildClusterData(
 			ArbiterAgents:          arbiterAgents,
 			ReleaseImage:           releaseImage,
 			GroupName:              groupName,
+			GroupCPUArchitecture:   groupCPUArchitecture,
+			GroupNamespace:         groupNamespace,
 			NodeCount:              nodeCount,
 			GroupPaused:            groupPaused,
 			MachineConfigRefs:      machineConfigRefs,
@@ -226,6 +299,20 @@ func buildClusterData(
 	}
 
 	return
+}
+
+// groupNamespaceFor returns the hostRef namespace shared by a group's member
+// nodes, or an empty string when no member uses hostRef. Validation requires
+// all members of a group to agree on hostRef usage and namespace.
+func groupNamespaceFor(groupName string, nodes []v1alpha1.NodeSpec) string {
+	for i := range nodes {
+		node := &nodes[i]
+		if node.Group != groupName || node.HostRef == nil {
+			continue
+		}
+		return node.HostRef.Namespace
+	}
+	return ""
 }
 
 // pruneManifest function returns true if the manifest should be pruned (i.e. not rendered)

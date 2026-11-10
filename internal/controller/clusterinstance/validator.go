@@ -138,7 +138,7 @@ func validateTemplateRefs(ctx context.Context, c client.Client, clusterInstance 
 
 	// Verify that the group-level TemplateRefs exist
 	for _, group := range clusterInstance.Spec.Groups {
-		for _, templateRef := range group.GroupTemplateRefs {
+		for _, templateRef := range group.TemplateRefs {
 			key := types.NamespacedName{Name: templateRef.Name, Namespace: templateRef.Namespace}
 			cm := &corev1.ConfigMap{}
 			if err := c.Get(ctx, key, cm); err != nil {

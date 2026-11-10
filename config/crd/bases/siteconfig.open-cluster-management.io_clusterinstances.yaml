@@ -261,7 +261,13 @@ spec:
                   nodes[] > groups[].nodeSpec > .spec: scalar fields resolve to the most
                   specific scope that sets them, maps are unioned by key with the node
                   value winning on collision, and lists are unioned (group entries first).
+                  A member node can override a value its group sets but cannot unset it: an
+                  empty scalar is treated as unset and inherits the group value, and map
+                  and list fields cannot drop group-provided keys or entries.
                   The group render loop is a no-op when groups is unset.
+                  Entries are keyed by name: the API server rejects duplicate names and
+                  server-side apply tracks each group by name rather than by position, so
+                  reordering groups does not change field ownership.
                 items:
                   description: |-
                     NodeGroupSpec defines a named group of nodes that share common configuration.
@@ -274,7 +280,7 @@ spec:
                         type: object
                       description: |-
                         extraAnnotations specifies additional annotations keyed by the Kind of
-                        resources rendered from this group's groupTemplateRefs (e.g.,
+                        resources rendered from this group's templateRefs (e.g.,
                         "NodePool": {"example.com/owner": "platform"}). On a key collision the
                         group value wins over cluster-level extraAnnotations. Annotations
                         already defined in the template take precedence and are not overwritten.
@@ -286,36 +292,11 @@ spec:
                         type: object
                       description: |-
                         extraLabels specifies additional labels keyed by the Kind of resources
-                        rendered from this group's groupTemplateRefs (e.g.,
+                        rendered from this group's templateRefs (e.g.,
                         "InfraEnv": {"tier": "compute"}). On a key collision the group value
                         wins over cluster-level extraLabels. Labels already defined in the
                         template take precedence and are not overwritten.
                       type: object
-                    groupTemplateRefs:
-                      description: |-
-                        groupTemplateRefs is a list of references to group-level templates.
-                        Group-level templates are instantiated once per group, keyed by the
-                        group name.
-                      items:
-                        description: |-
-                          TemplateRef is a reference to an installation Custom Resource (CR) template.
-                          It provides a way to specify the template to be used for an installation process.
-                        properties:
-                          name:
-                            description: Name specifies the name of the referenced
-                              object.
-                            minLength: 1
-                            type: string
-                          namespace:
-                            description: Namespace specifies the namespace of the
-                              referenced object.
-                            minLength: 1
-                            type: string
-                        required:
-                        - name
-                        - namespace
-                        type: object
-                      type: array
                     machineConfigRefs:
                       description: |-
                         machineConfigRefs is a list of ConfigMap names exposed to the group's
@@ -548,6 +529,32 @@ spec:
                         It is exposed to group templates as .SpecialVars.GroupPaused; the operator
                         itself does not interpret it.
                       type: boolean
+                    templateRefs:
+                      description: |-
+                        templateRefs is a list of references to group-level templates.
+                        Group-level templates are instantiated once per group, keyed by the
+                        group name. Templates for the group's member nodes belong on
+                        nodeSpec.templateRefs instead.
+                      items:
+                        description: |-
+                          TemplateRef is a reference to an installation Custom Resource (CR) template.
+                          It provides a way to specify the template to be used for an installation process.
+                        properties:
+                          name:
+                            description: Name specifies the name of the referenced
+                              object.
+                            minLength: 1
+                            type: string
+                          namespace:
+                            description: Namespace specifies the namespace of the
+                              referenced object.
+                            minLength: 1
+                            type: string
+                        required:
+                        - name
+                        - namespace
+                        type: object
+                      type: array
                     tuningConfigRefs:
                       description: |-
                         tuningConfigRefs is a list of ConfigMap names exposed to the group's
@@ -559,8 +566,10 @@ spec:
                   required:
                   - name
                   type: object
-                maxItems: 100
                 type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
               holdInstallation:
                 default: false
                 description: |-

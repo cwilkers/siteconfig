@@ -200,10 +200,6 @@ metadata:
   name: "{{ .SpecialVars.CurrentNode.HostName }}"
   namespace: "{{ .Spec.ClusterName }}"
 {{ end }}
-{{ if .Spec.ExtraLabels.NodePool }}
-  labels:
-{{ .Spec.ExtraLabels.NodePool | toYaml | indent 4 }}
-{{ end }}
 spec:
   clusterName: "{{ .Spec.ClusterName }}"
   replicas: 1
@@ -330,14 +326,20 @@ metadata:
   annotations:
     siteconfig.open-cluster-management.io/sync-wave: "1"
   name: "{{ .SpecialVars.GroupName }}"
+{{ if .SpecialVars.GroupNamespace }}
+  namespace: "{{ .SpecialVars.GroupNamespace }}"
+{{ else }}
   namespace: "{{ .Spec.ClusterName }}"
+{{ end }}
 spec:
   sshAuthorizedKey: "{{ .Spec.SSHPublicKey }}"
 {{ if .Spec.Proxy }}
   proxy:
 {{ .Spec.Proxy | toYaml | indent 4 }}
 {{ end }}
-{{ if and
+{{ if .SpecialVars.GroupCPUArchitecture }}
+  cpuArchitecture: "{{ .SpecialVars.GroupCPUArchitecture }}"
+{{ else if and
     (.Spec.CPUArchitecture)
     (ne .Spec.CPUArchitecture "multi")
 }}
@@ -363,10 +365,6 @@ metadata:
     siteconfig.open-cluster-management.io/sync-wave: "2"
   name: "{{ .SpecialVars.GroupName }}"
   namespace: "{{ .Spec.ClusterName }}"
-{{ if .Spec.ExtraLabels.NodePool }}
-  labels:
-{{ .Spec.ExtraLabels.NodePool | toYaml | indent 4 }}
-{{ end }}
 spec:
   clusterName: "{{ .Spec.ClusterName }}"
   replicas: {{ .SpecialVars.NodeCount }}

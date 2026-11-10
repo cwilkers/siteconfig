@@ -285,7 +285,11 @@ metadata:
   annotations:
     siteconfig.open-cluster-management.io/sync-wave: "1"
   name: "{{ .SpecialVars.GroupName }}"
+{{ if .SpecialVars.GroupNamespace }}
+  namespace: "{{ .SpecialVars.GroupNamespace }}"
+{{ else }}
   namespace: "{{ .Spec.ClusterName }}"
+{{ end }}
 spec:
   clusterRef:
     name: "{{ .Spec.ClusterName }}"
@@ -295,7 +299,9 @@ spec:
   proxy:
 {{ .Spec.Proxy | toYaml | indent 4 }}
 {{ end }}
-{{ if and
+{{ if .SpecialVars.GroupCPUArchitecture }}
+  cpuArchitecture: "{{ .SpecialVars.GroupCPUArchitecture }}"
+{{ else if and
     (.Spec.CPUArchitecture)
     (ne .Spec.CPUArchitecture "multi")
 }}

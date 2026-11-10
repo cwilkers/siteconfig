@@ -439,7 +439,7 @@ func (r *ClusterInstanceReconciler) applyACMBackupLabelToInstallTemplates(
 
 	// Process group-level install templates
 	for _, group := range clusterInstance.Spec.Groups {
-		if err := applyDRLabelToTemplatesFn(group.GroupTemplateRefs); err != nil {
+		if err := applyDRLabelToTemplatesFn(group.TemplateRefs); err != nil {
 			return err
 		}
 	}
