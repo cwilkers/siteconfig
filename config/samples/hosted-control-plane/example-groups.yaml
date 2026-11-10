@@ -31,7 +31,7 @@ spec:
         - worker-machine-config
       tuningConfigRefs:
         - worker-tuning-config
-      groupTemplateRefs:
+      templateRefs:
         - name: hcp-group-templates-v1
           namespace: siteconfig-operator
       nodeSpec:
@@ -42,7 +42,7 @@ spec:
     - name: "storage"
       machineConfigRefs:
         - storage-machine-config
-      groupTemplateRefs:
+      templateRefs:
         - name: hcp-group-templates-v1
           namespace: siteconfig-operator
       nodeSpec:

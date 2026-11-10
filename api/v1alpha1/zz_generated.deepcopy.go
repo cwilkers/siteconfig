@@ -482,8 +482,8 @@ func (in *NodeGroupSpec) DeepCopyInto(out *NodeGroupSpec) {
 		*out = make([]string, len(*in))
 		copy(*out, *in)
 	}
-	if in.GroupTemplateRefs != nil {
-		in, out := &in.GroupTemplateRefs, &out.GroupTemplateRefs
+	if in.TemplateRefs != nil {
+		in, out := &in.TemplateRefs, &out.TemplateRefs
 		*out = make([]TemplateRef, len(*in))
 		copy(*out, *in)
 	}

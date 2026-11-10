@@ -37,7 +37,7 @@ spec:
     # setting. This could be a separate "control-plane" group, but it is less
     # overhead to override the one parameter three times.
     - name: "workers"
-      groupTemplateRefs:
+      templateRefs:
         - name: ai-group-templates-v1
           namespace: siteconfig-operator
       nodeSpec:
@@ -51,7 +51,7 @@ spec:
     # The storage group has a different disk layout and requires a nodeLabel,
     # so it makes sense to define a new group.
     - name: "storage"
-      groupTemplateRefs:
+      templateRefs:
         - name: ai-group-templates-v1
           namespace: siteconfig-operator
       nodeSpec:

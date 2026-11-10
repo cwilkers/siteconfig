@@ -3887,27 +3887,33 @@ var _ = Describe("applyACMBackupLabelToInstallTemplates", func() {
 		}
 	})
 
-	It("applies the ACM backup label to the HCP install templates only", func() {
+	It("exempts all built-in install templates from the ACM backup label", func() {
+		const (
+			customClusterTemplate = "custom-cluster-template"
+			customNodeTemplate    = "custom-node-template"
+		)
+
 		exemptNames := []string{
 			ai_templates.ClusterLevelInstallTemplates,
 			ai_templates.NodeLevelInstallTemplates,
 			ibi_templates.ClusterLevelInstallTemplates,
 			ibi_templates.NodeLevelInstallTemplates,
-		}
-		labeledNames := []string{
 			hcp_templates.ClusterLevelInstallTemplates,
 			hcp_templates.NodeLevelInstallTemplates,
 		}
+		labeledNames := []string{customClusterTemplate, customNodeTemplate}
 
 		clusterRefs := []v1alpha1.TemplateRef{
 			{Name: ai_templates.ClusterLevelInstallTemplates, Namespace: siteConfigNamespace},
 			{Name: ibi_templates.ClusterLevelInstallTemplates, Namespace: siteConfigNamespace},
 			{Name: hcp_templates.ClusterLevelInstallTemplates, Namespace: siteConfigNamespace},
+			{Name: customClusterTemplate, Namespace: siteConfigNamespace},
 		}
 		nodeRefs := []v1alpha1.TemplateRef{
 			{Name: ai_templates.NodeLevelInstallTemplates, Namespace: siteConfigNamespace},
 			{Name: ibi_templates.NodeLevelInstallTemplates, Namespace: siteConfigNamespace},
 			{Name: hcp_templates.NodeLevelInstallTemplates, Namespace: siteConfigNamespace},
+			{Name: customNodeTemplate, Namespace: siteConfigNamespace},
 		}
 
 		clusterInstance := &v1alpha1.ClusterInstance{
@@ -3951,24 +3957,30 @@ var _ = Describe("applyACMBackupLabelToInstallTemplates", func() {
 		}
 	})
 
-	It("applies the ACM backup label to group and grouped-node templates by family", func() {
+	It("exempts built-in group and grouped-node templates and labels custom ones", func() {
+		const (
+			customGroupTemplate       = "custom-group-template"
+			customGroupedNodeTemplate = "custom-grouped-node-template"
+		)
+
 		exemptNames := []string{
 			ai_templates.GroupLevelInstallTemplates,
 			ai_templates.GroupedNodeLevelInstallTemplates,
-		}
-		labeledNames := []string{
 			hcp_templates.GroupLevelInstallTemplates,
 			hcp_templates.GroupedNodeLevelInstallTemplates,
 		}
+		labeledNames := []string{customGroupTemplate, customGroupedNodeTemplate}
 
 		groupRefs := []v1alpha1.TemplateRef{
 			{Name: ai_templates.GroupLevelInstallTemplates, Namespace: siteConfigNamespace},
 			{Name: hcp_templates.GroupLevelInstallTemplates, Namespace: siteConfigNamespace},
+			{Name: customGroupTemplate, Namespace: siteConfigNamespace},
 		}
 		// Grouped-node template refs come from the group's nodeSpec, not the node.
 		groupedNodeRefs := []v1alpha1.TemplateRef{
 			{Name: ai_templates.GroupedNodeLevelInstallTemplates, Namespace: siteConfigNamespace},
 			{Name: hcp_templates.GroupedNodeLevelInstallTemplates, Namespace: siteConfigNamespace},
+			{Name: customGroupedNodeTemplate, Namespace: siteConfigNamespace},
 		}
 
 		clusterInstance := &v1alpha1.ClusterInstance{
@@ -3979,8 +3991,8 @@ var _ = Describe("applyACMBackupLabelToInstallTemplates", func() {
 			Spec: v1alpha1.ClusterInstanceSpec{
 				Groups: []v1alpha1.NodeGroupSpec{
 					{
-						Name:              "workers",
-						GroupTemplateRefs: groupRefs,
+						Name:         "workers",
+						TemplateRefs: groupRefs,
 						NodeSpec: v1alpha1.GroupNodeSpec{
 							TemplateRefs: groupedNodeRefs,
 						},
@@ -4370,7 +4382,7 @@ var _ = Describe("group pause", func() {
 				Groups: []v1alpha1.NodeGroupSpec{
 					{
 						Name: groupName,
-						GroupTemplateRefs: []v1alpha1.TemplateRef{
+						TemplateRefs: []v1alpha1.TemplateRef{
 							{Name: hcp_templates.GroupLevelInstallTemplates, Namespace: siteConfigNamespace},
 						},
 						NodeSpec: v1alpha1.GroupNodeSpec{
@@ -4607,7 +4619,7 @@ var _ = Describe("group rendering with built-in templates", func() {
 		hcpGroup := func(name string) v1alpha1.NodeGroupSpec {
 			return v1alpha1.NodeGroupSpec{
 				Name: name,
-				GroupTemplateRefs: []v1alpha1.TemplateRef{
+				TemplateRefs: []v1alpha1.TemplateRef{
 					{Name: hcp_templates.GroupLevelInstallTemplates, Namespace: siteConfigNamespace},
 				},
 				NodeSpec: v1alpha1.GroupNodeSpec{
@@ -4701,7 +4713,7 @@ var _ = Describe("group rendering with built-in templates", func() {
 			[]v1alpha1.NodeGroupSpec{
 				{
 					Name: workersGroup,
-					GroupTemplateRefs: []v1alpha1.TemplateRef{
+					TemplateRefs: []v1alpha1.TemplateRef{
 						{Name: ai_templates.GroupLevelInstallTemplates, Namespace: siteConfigNamespace},
 					},
 					NodeSpec: v1alpha1.GroupNodeSpec{
@@ -4767,7 +4779,7 @@ var _ = Describe("group rendering with built-in templates", func() {
 			[]v1alpha1.NodeGroupSpec{
 				{
 					Name: workersGroup,
-					GroupTemplateRefs: []v1alpha1.TemplateRef{
+					TemplateRefs: []v1alpha1.TemplateRef{
 						{Name: hcp_templates.GroupLevelInstallTemplates, Namespace: siteConfigNamespace},
 					},
 					NodeSpec: v1alpha1.GroupNodeSpec{

@@ -348,14 +348,15 @@ type NodeGroupSpec struct {
 	// +optional
 	TuningConfigRefs []string `json:"tuningConfigRefs,omitempty"`
 
-	// groupTemplateRefs is a list of references to group-level templates.
+	// templateRefs is a list of references to group-level templates.
 	// Group-level templates are instantiated once per group, keyed by the
-	// group name.
+	// group name. Templates for the group's member nodes belong on
+	// nodeSpec.templateRefs instead.
 	// +optional
-	GroupTemplateRefs []TemplateRef `json:"groupTemplateRefs,omitempty"`
+	TemplateRefs []TemplateRef `json:"templateRefs,omitempty"`
 
 	// extraAnnotations specifies additional annotations keyed by the Kind of
-	// resources rendered from this group's groupTemplateRefs (e.g.,
+	// resources rendered from this group's templateRefs (e.g.,
 	// "NodePool": {"example.com/owner": "platform"}). On a key collision the
 	// group value wins over cluster-level extraAnnotations. Annotations
 	// already defined in the template take precedence and are not overwritten.
@@ -363,7 +364,7 @@ type NodeGroupSpec struct {
 	ExtraAnnotations map[string]map[string]string `json:"extraAnnotations,omitempty"`
 
 	// extraLabels specifies additional labels keyed by the Kind of resources
-	// rendered from this group's groupTemplateRefs (e.g.,
+	// rendered from this group's templateRefs (e.g.,
 	// "InfraEnv": {"tier": "compute"}). On a key collision the group value
 	// wins over cluster-level extraLabels. Labels already defined in the
 	// template take precedence and are not overwritten.
@@ -718,9 +719,16 @@ type ClusterInstanceSpec struct {
 	// nodes[] > groups[].nodeSpec > .spec: scalar fields resolve to the most
 	// specific scope that sets them, maps are unioned by key with the node
 	// value winning on collision, and lists are unioned (group entries first).
+	// A member node can override a value its group sets but cannot unset it: an
+	// empty scalar is treated as unset and inherits the group value, and map
+	// and list fields cannot drop group-provided keys or entries.
 	// The group render loop is a no-op when groups is unset.
+	// Entries are keyed by name: the API server rejects duplicate names and
+	// server-side apply tracks each group by name rather than by position, so
+	// reordering groups does not change field ownership.
+	// +listType=map
+	// +listMapKey=name
 	// +optional
-	// +kubebuilder:validation:MaxItems=100
 	Groups []NodeGroupSpec `json:"groups,omitempty"`
 
 	// reinstall triggers a cluster reinstallation workflow when populated.
