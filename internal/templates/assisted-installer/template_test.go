@@ -180,6 +180,38 @@ var _ = Describe("Group installation templates", func() {
 		Expect(selector).To(HaveKeyWithValue("nmstate-label", nmstateLabel))
 	})
 
+	It("renders the group InfraEnv with the group cpuArchitecture", func() {
+		data := newGroupData()
+		data.SpecialVars.GroupCPUArchitecture = "aarch64"
+
+		obj := renderGroupTemplate(GroupInfraEnv, data)
+
+		arch, found, err := unstructured.NestedString(obj, "spec", "cpuArchitecture")
+		Expect(err).ToNot(HaveOccurred())
+		Expect(found).To(BeTrue())
+		Expect(arch).To(Equal("aarch64"))
+	})
+
+	It("falls back to the cluster cpuArchitecture for the group InfraEnv", func() {
+		obj := renderGroupTemplate(GroupInfraEnv, newGroupData())
+
+		arch, found, err := unstructured.NestedString(obj, "spec", "cpuArchitecture")
+		Expect(err).ToNot(HaveOccurred())
+		Expect(found).To(BeTrue())
+		Expect(arch).To(Equal(string(v1alpha1.CPUArchitectureX86_64)))
+	})
+
+	It("omits cpuArchitecture for a multi-architecture group without a group value", func() {
+		data := newGroupData()
+		data.Spec.CPUArchitecture = v1alpha1.CPUArchitectureMulti
+
+		obj := renderGroupTemplate(GroupInfraEnv, data)
+
+		_, found, err := unstructured.NestedString(obj, "spec", "cpuArchitecture")
+		Expect(err).ToNot(HaveOccurred())
+		Expect(found).To(BeFalse())
+	})
+
 	It("binds grouped nodes to the group InfraEnv", func() {
 		obj := renderGroupTemplate(GroupedNodeBareMetalHost, newGroupedNodeData())
 

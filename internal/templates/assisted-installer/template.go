@@ -295,7 +295,9 @@ spec:
   proxy:
 {{ .Spec.Proxy | toYaml | indent 4 }}
 {{ end }}
-{{ if and
+{{ if .SpecialVars.GroupCPUArchitecture }}
+  cpuArchitecture: "{{ .SpecialVars.GroupCPUArchitecture }}"
+{{ else if and
     (.Spec.CPUArchitecture)
     (ne .Spec.CPUArchitecture "multi")
 }}
