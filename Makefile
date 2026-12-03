@@ -182,6 +182,10 @@ build: manifests generate fmt vet ## Build manager binary.
 run: manifests generate fmt vet ## Run a controller from your host.
 	go run ./cmd/main.go
 
+.PHONY: build-render-cli
+build-render-cli: fmt vet ## Build the offline ClusterInstance render CLI.
+	go build -o bin/clusterinstance-render ./cmd/clusterinstance-render
+
 .PHONY: docker-build
 docker-build: unittest ## Build docker image with the manager.
 	$(CONTAINER_TOOL) build -t ${IMG} -f Dockerfile .

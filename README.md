@@ -22,6 +22,7 @@ The siteconfig-controller enables users to deploy clusters using either the Assi
 7. [Shared extra-manifest ConfigMaps](docs/configure_siteconfig.md#shared-extra-manifest-configmaps-proposal-implementation)
    - [Two-cluster example and verification](config/samples/shared-extra-manifests/README.md)
 8. [Troubleshooting Guide](https://github.com/stolostron/siteconfig/blob/main/docs/troubleshooting.md)
+9. [Rendering a ClusterInstance offline](docs/render_cli.md)
 
 
 ## Makefile targets

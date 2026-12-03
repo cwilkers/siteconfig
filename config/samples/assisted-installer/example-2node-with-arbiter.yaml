@@ -22,8 +22,8 @@ spec:
       # These example cluster labels correspond to the bindingRules in the PolicyGenTemplate examples
       du-profile: "latest"
       # These example cluster labels correspond to the bindingRules in the PolicyGenTemplate examples in ../policygentemplates:
-      # ../policygentemplates/common-ranGen.yaml will apply to all clusters with 'common: true'
-      common: true
+      # ../policygentemplates/common-ranGen.yaml will apply to all clusters with 'common: "true"'
+      common: "true"
       # ../policygentemplates/group-du-3node-ranGen.yaml will apply to all clusters with 'group-du-3node: ""'
       group-du-3node: ""
       # ../policygentemplates/example-multinode-site.yaml will apply to all clusters with 'sites: "example-multinode"'
@@ -50,7 +50,7 @@ spec:
       role: "master"
       nodeLabels:
         node-role.kubernetes.io/master-du:
-        custom-label/parameter1: true
+        custom-label/parameter1: "true"
       bmcAddress: "idrac-virtualmedia+https://[1111:2222:3333:4444::bbbb:1]/redfish/v1/Systems/System.Embedded.1"
       bmcCredentialsName:
         name: "example-node1-bmh-secret"
@@ -139,7 +139,7 @@ spec:
       role: "arbiter"
       nodeLabels:
         node-role.kubernetes.io/arbiter:
-        custom-label/arbiter: true
+        custom-label/arbiter: "true"
       bmcAddress: "idrac-virtualmedia+https://[1111:2222:3333:4444::bbbb:4]/redfish/v1/Systems/System.Embedded.1"
       bmcCredentialsName:
         name: "example-node3-bmh-secret"
