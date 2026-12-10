@@ -11,9 +11,8 @@ The tool is deliberately offline:
   client, or contacts an API server.
 - Every template lookup is served from the YAML you pass in, or from the
   `ai`/`ibi`/`hcp` templates compiled into the binary.
-- A unit test fails the build if the tool's own packages import a kubeconfig or
-  REST client package, and a CLI test runs with a bogus `KUBECONFIG` and `HOME`
-  to prove kubeconfig discovery is never attempted.
+- A CLI test runs with a bogus `KUBECONFIG` and `HOME` to prove kubeconfig
+  discovery is never attempted.
 
 ## Build
 
