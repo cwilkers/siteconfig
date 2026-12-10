@@ -74,6 +74,23 @@ func TestRunFromStdin(t *testing.T) {
 	}
 }
 
+func TestRunFromInputFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "input.yaml")
+	if err := os.WriteFile(path, []byte(testInput), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	exitCode := run([]string{path}, strings.NewReader(""), &stdout, &stderr)
+
+	if exitCode != exitOK {
+		t.Fatalf("expected exit %d, got %d (stderr: %s)", exitOK, exitCode, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "kind: AgentClusterInstall") {
+		t.Fatalf("expected rendered AgentClusterInstall, got:\n%s", stdout.String())
+	}
+}
+
 func TestRunWritesOutputDirectory(t *testing.T) {
 	dir := t.TempDir()
 	var stdout, stderr bytes.Buffer
