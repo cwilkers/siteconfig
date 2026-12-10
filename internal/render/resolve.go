@@ -183,7 +183,7 @@ func strictResourceMissing(in *Input, clusterInstance *v1alpha1.ClusterInstance)
 
 	for _, node := range clusterInstance.Spec.Nodes {
 		namespace := clusterInstance.Namespace
-		if node.HostRef != nil {
+		if node.HostRef != nil && node.HostRef.Namespace != "" {
 			namespace = node.HostRef.Namespace
 		}
 		bmcSecretKey := namespacedKey(namespace, node.BmcCredentialsName.Name)

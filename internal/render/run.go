@@ -79,6 +79,9 @@ func Run(ctx context.Context, input io.Reader, stdout, stderr io.Writer, opts Op
 	if writeErr != nil {
 		return result, writeErr
 	}
+	for _, warning := range result.Warnings {
+		_, _ = fmt.Fprintf(stderr, "warning: %s\n", warning)
+	}
 
 	if opts.OutputDir != "" {
 		_, _ = fmt.Fprintf(stderr,

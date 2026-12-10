@@ -40,6 +40,10 @@ type Result struct {
 	Rendered   int
 	Pruned     int
 	Suppressed int
+
+	// Warnings are collected while writing output, e.g. duplicate rendered
+	// object identities in directory mode. The caller prints them to stderr.
+	Warnings []string
 }
 
 // WriteStdout writes every ClusterInstance's rendered objects as one
@@ -93,7 +97,13 @@ func WriteDirectory(
 	for _, collection := range collections {
 		result.add(collection)
 		for _, object := range orderedObjects(collection.GetRenderObjects()) {
-			name := uniqueFileName(used, objectFileBase(object))
+			base := objectFileBase(object)
+			name := uniqueFileName(used, base)
+			if name != base+".yaml" {
+				result.Warnings = append(result.Warnings, fmt.Sprintf(
+					"duplicate rendered object identity %s; written as %s",
+					object.GetResourceId(), name))
+			}
 			used[name] = struct{}{}
 			resources = append(resources, name)
 

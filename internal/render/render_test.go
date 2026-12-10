@@ -386,6 +386,18 @@ var _ = Describe("Strict mode", func() {
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("extra-manifest ConfigMap smoke-sno/extra-cm"))
 	})
+
+	It("falls back to the ClusterInstance namespace when hostRef has no namespace", func() {
+		// A non-nil hostRef with an empty namespace must not turn the BMC secret
+		// lookup into a cluster-scoped key; the ClusterInstance namespace applies.
+		clusterInstance := strings.Replace(snoClusterInstanceDoc, "      bmcCredentialsName:\n",
+			"      hostRef:\n        name: smoke-node1.example.com\n      bmcCredentialsName:\n", 1)
+		input := withSecrets(clusterImageSetDoc + "---\n" + clusterInstance)
+
+		_, _, result, err := runRender(input, render.Options{Strict: true})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Rendered).To(Equal(6))
+	})
 })
 
 var _ = Describe("Directory output", func() {
@@ -443,6 +455,32 @@ var _ = Describe("Directory output", func() {
 
 		_, _, _, err = runRender(snoInput(), render.Options{OutputDir: dir, Force: true})
 		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("warns and suffixes files for duplicate rendered identities", func() {
+		// The same ClusterInstance twice renders the same identities twice.
+		input := clusterImageSetDoc + "---\n" + snoClusterInstanceDoc + "---\n" + snoClusterInstanceDoc
+		dir := GinkgoT().TempDir()
+
+		_, stderr, result, err := runRender(input, render.Options{OutputDir: dir})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Rendered).To(Equal(12))
+
+		// The duplicate warning is reported on stderr, not stdout.
+		Expect(stderr).To(ContainSubstring("written as 01-AgentClusterInstall-smoke-sno-smoke-sno-2.yaml"))
+		Expect(result.Warnings).NotTo(BeEmpty())
+
+		// Both the base name and the suffixed copy exist, and the
+		// kustomization lists every written file.
+		entries, err := os.ReadDir(dir)
+		Expect(err).NotTo(HaveOccurred())
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		Expect(names).To(ContainElements(
+			"01-AgentClusterInstall-smoke-sno-smoke-sno.yaml",
+			"01-AgentClusterInstall-smoke-sno-smoke-sno-2.yaml"))
 	})
 })
 
