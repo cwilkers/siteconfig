@@ -49,10 +49,13 @@ type ResolveResult struct {
 
 // Resolve builds the offline client for the rendering pipeline.
 //
-// Template ConfigMap references are resolved in this order: an input ConfigMap
-// with the same namespace/name wins, then a built-in template compiled into
-// this binary, then (lenient mode) the reference is skipped with a warning.
-// In strict mode every unresolved reference is an error.
+// Template ConfigMap references are resolved for every render scope:
+// cluster-level, group-level (spec.groups[].templateRefs), grouped-node
+// (spec.groups[].nodeSpec.templateRefs), and node-level
+// (spec.nodes[].templateRefs). Each reference resolves in this order: an input
+// ConfigMap with the same namespace/name wins, then a built-in template
+// compiled into this binary, then (lenient mode) the reference is skipped with
+// a warning. In strict mode every unresolved reference is an error.
 //
 // The ClusterImageSet must be present in the input for HostedControlPlane
 // clusters, whose templates consume its release image. Other cluster types can
@@ -109,6 +112,17 @@ func Resolve(in *Input, clusterInstance *v1alpha1.ClusterInstance, opts Options)
 	}
 
 	clusterInstance.Spec.TemplateRefs = resolveRefs(clusterInstance.Spec.TemplateRefs, "cluster-level")
+	for index := range clusterInstance.Spec.Groups {
+		group := &clusterInstance.Spec.Groups[index]
+		group.TemplateRefs = resolveRefs(
+			group.TemplateRefs,
+			fmt.Sprintf("group-level (group %q)", group.Name))
+		// Group nodeSpec templateRefs are grouped-node templates: they render
+		// once per member node, unioned with the node's own templateRefs.
+		group.NodeSpec.TemplateRefs = resolveRefs(
+			group.NodeSpec.TemplateRefs,
+			fmt.Sprintf("node-level (group %q)", group.Name))
+	}
 	for index := range clusterInstance.Spec.Nodes {
 		clusterInstance.Spec.Nodes[index].TemplateRefs = resolveRefs(
 			clusterInstance.Spec.Nodes[index].TemplateRefs,
@@ -211,12 +225,16 @@ func strictResourceMissing(in *Input, clusterInstance *v1alpha1.ClusterInstance)
 // template data compiled into this binary.
 func builtinTemplates() map[string]map[string]string {
 	return map[string]map[string]string{
-		ai_templates.ClusterLevelInstallTemplates:  ai_templates.GetClusterTemplates(),
-		ai_templates.NodeLevelInstallTemplates:     ai_templates.GetNodeTemplates(),
-		ibi_templates.ClusterLevelInstallTemplates: ibi_templates.GetClusterTemplates(),
-		ibi_templates.NodeLevelInstallTemplates:    ibi_templates.GetNodeTemplates(),
-		hcp_templates.ClusterLevelInstallTemplates: hcp_templates.GetClusterTemplates(),
-		hcp_templates.NodeLevelInstallTemplates:    hcp_templates.GetNodeTemplates(),
+		ai_templates.ClusterLevelInstallTemplates:      ai_templates.GetClusterTemplates(),
+		ai_templates.NodeLevelInstallTemplates:         ai_templates.GetNodeTemplates(),
+		ai_templates.GroupLevelInstallTemplates:        ai_templates.GetGroupTemplates(),
+		ai_templates.GroupedNodeLevelInstallTemplates:  ai_templates.GetGroupedNodeTemplates(),
+		ibi_templates.ClusterLevelInstallTemplates:     ibi_templates.GetClusterTemplates(),
+		ibi_templates.NodeLevelInstallTemplates:        ibi_templates.GetNodeTemplates(),
+		hcp_templates.ClusterLevelInstallTemplates:     hcp_templates.GetClusterTemplates(),
+		hcp_templates.NodeLevelInstallTemplates:        hcp_templates.GetNodeTemplates(),
+		hcp_templates.GroupLevelInstallTemplates:       hcp_templates.GetGroupTemplates(),
+		hcp_templates.GroupedNodeLevelInstallTemplates: hcp_templates.GetGroupedNodeTemplates(),
 	}
 }
 

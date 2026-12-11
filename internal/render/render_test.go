@@ -134,8 +134,66 @@ spec:
           namespace: siteconfig-operator
 `
 
+const groupedClusterInstanceDoc = `apiVersion: siteconfig.open-cluster-management.io/v1alpha1
+kind: ClusterInstance
+metadata:
+  name: smoke-groups
+  namespace: smoke-groups
+spec:
+  clusterName: smoke-groups
+  clusterType: HighlyAvailable
+  baseDomain: example.com
+  pullSecretRef:
+    name: pull-secret
+  clusterImageSetNameRef: openshift-4.16
+  sshPublicKey: "ssh-rsa AAAA"
+  networkType: OVNKubernetes
+  clusterNetwork:
+    - cidr: 10.128.0.0/14
+      hostPrefix: 23
+  serviceNetwork:
+    - cidr: 172.30.0.0/16
+  machineNetwork:
+    - cidr: 192.0.2.0/24
+  apiVIPs:
+    - 192.0.2.10
+  ingressVIPs:
+    - 192.0.2.11
+  templateRefs:
+    - name: ai-cluster-templates-v1
+      namespace: siteconfig-operator
+  groups:
+    - name: workers
+      templateRefs:
+        - name: ai-group-templates-v1
+          namespace: siteconfig-operator
+      nodeSpec:
+        role: worker
+        templateRefs:
+          - name: ai-grouped-node-templates-v1
+            namespace: siteconfig-operator
+  nodes:
+    - hostName: smoke-node1.example.com
+      group: workers
+      role: master
+      bmcAddress: redfish-virtualmedia://192.0.2.1/redfish/v1/Systems/1
+      bmcCredentialsName:
+        name: bmc-secret
+      bootMACAddress: AA:BB:CC:DD:EE:11
+    - hostName: smoke-node2.example.com
+      group: workers
+      bmcAddress: redfish-virtualmedia://192.0.2.2/redfish/v1/Systems/1
+      bmcCredentialsName:
+        name: bmc-secret
+      bootMACAddress: AA:BB:CC:DD:EE:22
+`
+
 func snoInput() string {
 	return clusterImageSetDoc + "---\n" + snoClusterInstanceDoc
+}
+
+func groupedInput() string {
+	return clusterImageSetDoc + "---\n" + groupedClusterInstanceDoc
 }
 
 func withExtraClusterRef(extraRef string) string {
@@ -177,6 +235,16 @@ func kinds(objects []unstructured.Unstructured) []string {
 	result := make([]string, 0, len(objects))
 	for _, object := range objects {
 		result = append(result, object.GetKind())
+	}
+	return result
+}
+
+func objectsOfKind(objects []unstructured.Unstructured, kind string) []unstructured.Unstructured {
+	result := []unstructured.Unstructured{}
+	for _, object := range objects {
+		if object.GetKind() == kind {
+			result = append(result, object)
+		}
 	}
 	return result
 }
@@ -347,6 +415,54 @@ data:
 	})
 })
 
+var _ = Describe("Grouped ClusterInstances", func() {
+	It("resolves the built-in group and grouped-node templates", func() {
+		stdout, stderr, result, err := runRender(groupedInput(), render.Options{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stderr).NotTo(ContainSubstring("templateRef"))
+
+		objects := decodeObjects(stdout)
+		Expect(result.Rendered).To(Equal(7))
+		Expect(kinds(objects)).To(ConsistOf(
+			"AgentClusterInstall", "ClusterDeployment", "KlusterletAddonConfig",
+			"ManagedCluster", "InfraEnv", "BareMetalHost", "BareMetalHost"))
+
+		// Group templates render once, named after the group, so every member
+		// node shares one InfraEnv.
+		infraEnvs := objectsOfKind(objects, "InfraEnv")
+		Expect(infraEnvs).To(HaveLen(1))
+		Expect(infraEnvs[0].GetName()).To(Equal("workers"))
+		agentLabels, found, labelErr := unstructured.NestedStringMap(
+			infraEnvs[0].Object, "spec", "agentLabels")
+		Expect(labelErr).NotTo(HaveOccurred())
+		Expect(found).To(BeTrue())
+		Expect(agentLabels).To(HaveKeyWithValue(
+			"siteconfig.open-cluster-management.io/group", "workers"))
+
+		// Grouped-node templates render once per member node and inherit the
+		// group's role unless the node overrides it.
+		bmhs := objectsOfKind(objects, "BareMetalHost")
+		Expect(bmhs).To(HaveLen(2))
+		Expect(bmhs[0].GetAnnotations()).To(HaveKeyWithValue(
+			"bmac.agent-install.openshift.io/role", "master"))
+		Expect(bmhs[1].GetAnnotations()).To(HaveKeyWithValue(
+			"bmac.agent-install.openshift.io/role", "worker"))
+	})
+
+	It("warns and skips an unresolved group-level template reference", func() {
+		input := clusterImageSetDoc + "---\n" + strings.Replace(groupedClusterInstanceDoc,
+			"        - name: ai-group-templates-v1\n          namespace: siteconfig-operator\n",
+			"        - name: custom-missing\n          namespace: demo\n", 1)
+
+		stdout, stderr, result, err := runRender(input, render.Options{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stderr).To(ContainSubstring("group-level"))
+		Expect(stderr).To(ContainSubstring("demo/custom-missing"))
+		Expect(result.Rendered).To(Equal(6))
+		Expect(kinds(decodeObjects(stdout))).NotTo(ContainElement("InfraEnv"))
+	})
+})
+
 var _ = Describe("Strict mode", func() {
 	It("fails when a custom template reference is missing", func() {
 		input := clusterImageSetDoc + "---\n" + withExtraClusterRef(
@@ -355,6 +471,17 @@ var _ = Describe("Strict mode", func() {
 		_, _, _, err := runRender(input, render.Options{Strict: true})
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("unresolved"))
+		Expect(err.Error()).To(ContainSubstring("demo/custom-missing"))
+	})
+
+	It("fails when a group-level template reference is missing", func() {
+		input := clusterImageSetDoc + "---\n" + strings.Replace(groupedClusterInstanceDoc,
+			"        - name: ai-group-templates-v1\n          namespace: siteconfig-operator\n",
+			"        - name: custom-missing\n          namespace: demo\n", 1)
+
+		_, _, _, err := runRender(input, render.Options{Strict: true})
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("group-level"))
 		Expect(err.Error()).To(ContainSubstring("demo/custom-missing"))
 	})
 

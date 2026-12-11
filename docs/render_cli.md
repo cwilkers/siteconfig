@@ -32,15 +32,18 @@ kustomize build path/to/site-config > rendered.yaml
 
 `rendered.yaml` should contain every `ClusterInstance` you want to preview, plus:
 
-- any **custom** template `ConfigMap`s referenced by `spec.templateRefs` or
+- any **custom** template `ConfigMap`s referenced by `spec.templateRefs`,
+  `spec.groups[].templateRefs`, `spec.groups[].nodeSpec.templateRefs`, or
   `spec.nodes[].templateRefs`
 - the `ClusterImageSet` named by `spec.clusterImageSetNameRef` when the cluster
   type is `HostedControlPlane` (HCP templates consume its release image; a
   missing value is an error)
 
 The operator's built-in template ConfigMaps (`ai-cluster-templates-v1`,
-`ai-node-templates-v1`, `ibi-*-templates-v1`, `hcp-*-templates-v1`) do **not**
-need to be present; the binary supplies them.
+`ai-node-templates-v1`, `ai-group-templates-v1`,
+`ai-grouped-node-templates-v1`, `ibi-*-templates-v1`, `hcp-*-templates-v1`,
+`hcp-group-templates-v1`, `hcp-grouped-node-templates-v1`) do **not** need to
+be present; the binary supplies them.
 
 A site-only kustomization usually does not include its pre-req templates or the
 `ClusterImageSet`. Build a directory that contains them, or concatenate the
@@ -142,12 +145,15 @@ resources:
 The tool runs the operator's own `ProcessTemplates` pipeline, so it matches the
 operator for:
 
-- `SpecialVars` (agent counts, install-config overrides, current node, release
-  image)
+- `SpecialVars` (agent counts, install-config overrides, current node, group
+  name and settings, release image)
 - multi-document templates and template validation
+- group-level templates (rendered once per `spec.groups[]` entry) and
+  grouped-node templates (rendered once per member node), including node
+  configuration inherited from `spec.groups[].nodeSpec`
 - sync-wave annotations and ordering
 - `pruneManifests` / `suppressedManifests`
-- extra labels and annotations
+- extra labels and annotations, including per-Kind group overrides
 - the `owned-by` label
 
 It does **not** simulate operator behavior outside rendering: shared manifests,
